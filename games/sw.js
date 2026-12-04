@@ -1,5 +1,5 @@
 // Party Games offline cache. Bump VERSION when files change.
-const VERSION='party-games-v2';
+const VERSION='party-games-v3';
 const FILES=['./','index.html','manifest.webmanifest',
  'moonlit-village/','moonlit-village/index.html','moonlit-village/manifest.webmanifest',
  'secret-quest/','secret-quest/index.html','secret-quest/manifest.webmanifest',

@@ -165,9 +165,10 @@ const COL={civ:'var(--civ)',uc:'var(--uc)',white:'var(--white)'};
 const LBL={civ:'Civilian',uc:'Undercover',white:'Mr. White'};
 
 const sugUc=n=>n<=6?1:n<=9?2:n<=14?3:4;
-const whiteOn=n=>S.opt.white&&n>=5?1:0;
-const maxUc=n=>Math.max(1,Math.floor((n-1)/2)-whiteOn(n));
-const ucCount=n=>Math.min(S.opt.uc??sugUc(n),maxUc(n));
+const whiteOn=n=>S.opt.white?1:0;
+const minUc=n=>whiteOn(n)?0:1;
+const maxUc=n=>Math.max(minUc(n),Math.floor((n-1)/2)-whiteOn(n));
+const ucCount=n=>Math.max(minUc(n),Math.min(S.opt.uc??sugUc(n),maxUc(n)));
 const pool=()=>{const p=[];for(const k in PACKS)if(S.opt.packs[k])PACKS[k].list.forEach(x=>p.push({id:k+':'+x[0]+'|'+x[1],w:x}));
   S.custom.forEach(x=>p.push({id:'my:'+x[0]+'|'+x[1],w:x}));return p};
 
@@ -185,7 +186,7 @@ function startGame(names){
   let fresh=p.filter(x=>!S.used.includes(x.id));if(!fresh.length){S.used=[];fresh=p}
   const pick=fresh[Math.floor(Math.random()*fresh.length)];S.used.push(pick.id);store('ow-used',S.used);
   const sw=Math.random()<.5;S.words={civ:sw?pick.w[1]:pick.w[0],uc:sw?pick.w[0]:pick.w[1]};
-  const deck=[...Array(u).fill('uc'),...Array(w).fill('white')];while(deck.length<n)deck.push('civ');
+  S.ucN=u;const deck=[...Array(u).fill('uc'),...Array(w).fill('white')];while(deck.length<n)deck.push('civ');
   S.R=shuffle(deck);S.alive=names.map(()=>true);S.round=0;S.fresh=[];S.history=[];
   S.revealIdx=0;S.target=0;S.mode='deal';S.screen='handoff';S.confirmQuit=false;render();
 }
@@ -206,7 +207,7 @@ function head(){
 }
 function wordCard(i){
   if(S.R[i]==='white')return `<div class="word white"><div class="lbl">${nm(i)}, you are</div><div class="w">Mr. White</div><p>You have no word. Listen to the others, blend in with a vague clue, and try to work out their word. If you're voted out, you get one guess.</p></div>`;
-  return `<div class="word"><div class="lbl">${nm(i)}, your secret word is</div><div class="w">${esc(S.words[S.R[i]])}</div><p>Describe it without saying it. Someone has a slightly different word, and it could be you.</p></div>`;
+  return `<div class="word"><div class="lbl">${nm(i)}, your secret word is</div><div class="w">${esc(S.words[S.R[i]])}</div><p>${S.ucN?'Describe it without saying it. Someone has a slightly different word, and it could be you.':'Describe it without saying it. Mr. White is hiding among you with no word.'}</p></div>`;
 }
 function setupView(){
   const c=S.names.length,u=ucCount(c),w=whiteOn(c),rec=sugUc(c),tab=S.tab;
@@ -216,19 +217,20 @@ function setupView(){
   let body;
   if(tab==='players'){
     const rows=S.names.map((v,i)=>`<div class="name"><span>${i+1}</span><input type="text" id="n${i}" data-i="${i}" value="${esc(v)}" placeholder="Player ${i+1}" maxlength="16" autocomplete="off"><button class="x" data-a="del" data-i="${i}" aria-label="Remove" ${c<=3?'disabled':''}>✕</button></div>`).join('');
-    body=`<p class="mute">One phone, passed around. Everyone gets a secret word, but ${u>1?`${u} players get`:'one player gets'} a slightly different one${w?', and Mr. White gets none':''}.</p>
+    body=`<p class="mute">One phone, passed around. ${u===0?'Everyone gets the same secret word, except Mr. White, who gets none.':`Everyone gets a secret word, but ${u>1?`${u} players get`:'one player gets'} a slightly different one${w?', and Mr. White gets none':''}.`}</p>
     <div class="card stack">${rows}<button class="ghost" data-a="add" ${c>=20?'disabled':''}>Add player (${c}/20)</button></div>
     <details><summary>How to play</summary><ol>
       <li>Pass the phone. Each player privately sees their word. You don't know if you're a Civilian or the Undercover.</li>
       <li>In the order shown, everyone gives one short clue about their word.</li>
       <li>Discuss, then vote out loud. Record who goes out. Their role is revealed.</li>
       <li>If Mr. White goes out, he gets one guess at the Civilians' word. Right guess, he wins.</li>
+      <li>Undercover players can be set to 0 for a Mr. White–only game.</li>
       <li>Civilians win when every Undercover and Mr. White is out. The infiltrators win if they last until only one Civilian is left.</li></ol></details>`;
   }else{
     const packs=Object.entries(PACKS).map(([k,p])=>`<button class="pack ${S.opt.packs[k]?'on':''}" data-a="pack" data-k="${k}" aria-pressed="${!!S.opt.packs[k]}">${p.name}<span>${p.list.length} pairs</span></button>`).join('');
     const mine=S.custom.map((x,i)=>`<div class="pair">${esc(x[0])} <i>vs</i> ${esc(x[1])}<button class="x" data-a="delpair" data-i="${i}" aria-label="Remove pair">✕</button></div>`).join('');
-    body=`<div class="card"><b>Undercover players</b><div class="step"><button class="ghost" data-a="uc" data-i="-1" aria-label="Fewer" ${u<=1?'disabled':''}>−</button><b>${u}</b><button class="ghost" data-a="uc" data-i="1" aria-label="More" ${u>=maxUc(c)?'disabled':''}>+</button>${u!==Math.min(rec,maxUc(c))?`<button class="ghost tiny" data-a="ucrec">Reset</button>`:''}</div><p class="mute small" style="margin:0">Suggested: ${Math.min(rec,maxUc(c))} for ${c} players.</p>
-    <label class="tog"><input type="checkbox" data-o="white" ${S.opt.white?'checked':''}><span><b>Mr. White</b><br><span class="mute small">${c<5?'Needs 5 or more players. ':''}Gets no word at all and wins by guessing the Civilians' word.</span></span></label></div>
+    body=`<div class="card"><b>Undercover players</b><div class="step"><button class="ghost" data-a="uc" data-i="-1" aria-label="Fewer" ${u<=minUc(c)?'disabled':''}>−</button><b>${u}</b><button class="ghost" data-a="uc" data-i="1" aria-label="More" ${u>=maxUc(c)?'disabled':''}>+</button>${u!==Math.min(rec,maxUc(c))?`<button class="ghost tiny" data-a="ucrec">Reset</button>`:''}</div><p class="mute small" style="margin:0">Suggested: ${Math.min(rec,maxUc(c))} for ${c} players.${w?' Set to 0 for a Mr. White–only game: everyone else shares the same word.':''}</p>
+    <label class="tog"><input type="checkbox" data-o="white" ${S.opt.white?'checked':''}><span><b>Mr. White</b><br><span class="mute small">Gets no word at all and wins by guessing the Civilians' word.</span></span></label></div>
     <div class="card" style="margin-top:14px"><b>Word packs</b><div class="packs">${packs}</div><p class="mute small" style="margin:6px 0 0">${total} pairs in play. A pair won't repeat until all of them have been used.</p></div>
     <div class="card" style="margin-top:14px"><b>Your own pairs</b><p class="mute small" style="margin:2px 0 0">Two words that are close but not the same, like Adobo and Sinigang.</p>${mine}
     <form class="addpair" id="addpair"><input type="text" id="pa" placeholder="Word" maxlength="24" autocomplete="off"><input type="text" id="pb" placeholder="Similar word" maxlength="24" autocomplete="off"><button class="ghost" type="submit">Add pair</button></form></div>`;
@@ -262,11 +264,12 @@ function view(){
     return `<div class="verdict ${ok?'white':'civ'}"><p class="small" style="margin:0">Mr. White guessed</p><h2>“${esc(S.guessTxt)}”</h2><p style="margin:0">The Civilians' word was <b>${esc(S.words.civ)}</b>.</p><h2 class="slam" style="margin-top:12px">${ok?'Correct!':'Wrong'}</h2></div>
     <div class="stack" style="margin-top:16px">${ok?`<button data-a="whitewin">See who won</button><button class="ghost" data-a="judge" data-v="0">Actually, that doesn't count</button>`:`<button data-a="guessno">Continue</button><button class="ghost" data-a="judge" data-v="1">Close enough, count it</button>`}</div>`;}
   case 'end':{const W=S.winner;
-    const title=W==='civ'?'Civilians win':W==='white'?'Mr. White wins':'The infiltrators win';
-    const msg=W==='civ'?'Every infiltrator was caught.':W==='white'?'He guessed the word with no word of his own.':'They lasted until only one Civilian was left.';
-    const cls=W==='civ'?'civ':W==='white'?'white':'uc';
+    const solo=W==='inf'&&!S.ucN;
+    const title=W==='civ'?'Civilians win':W==='white'||solo?'Mr. White wins':'The infiltrators win';
+    const msg=W==='civ'?'Every infiltrator was caught.':W==='white'?'He guessed the word with no word of his own.':solo?'He lasted until only one Civilian was left.':'They lasted until only one Civilian was left.';
+    const cls=W==='civ'?'civ':W==='white'||solo?'white':'uc';
     const rows=S.P.map((p,i)=>`<li><span style="${S.alive[i]?'':'text-decoration:line-through;color:var(--mute)'}">${esc(p)}</span><span class="tag" style="color:${COL[S.R[i]]}">${LBL[S.R[i]]}</span></li>`).join('');
-    return `<div class="verdict ${cls}"><h2>${title}</h2><p style="margin:0">${msg}</p><div class="reveal2"><div><span class="small">Civilians</span><b>${esc(S.words.civ)}</b></div><div><span class="small">Undercover</span><b>${esc(S.words.uc)}</b></div></div></div>
+    return `<div class="verdict ${cls}"><h2>${title}</h2><p style="margin:0">${msg}</p><div class="reveal2" ${S.ucN?'':'style="grid-template-columns:1fr"'}><div><span class="small">Civilians</span><b>${esc(S.words.civ)}</b></div>${S.ucN?`<div><span class="small">Undercover</span><b>${esc(S.words.uc)}</b></div>`:''}</div></div>
     <div class="card" style="margin-top:16px"><ul class="roles">${rows}</ul><div class="stack"><button class="teal" data-a="again">New words, same players</button><button class="ghost" data-a="new">Change players</button></div></div>`;}
   }
 }
@@ -304,7 +307,7 @@ app.addEventListener('click',e=>{
   case 'tab':S.tab=b.dataset.t;render(false);scrollTo(0,0);break;
   case 'add':S.names.push('');save();render(false);document.getElementById('n'+(S.names.length-1))?.focus();break;
   case 'del':S.names.splice(i,1);save();render(false);break;
-  case 'uc':S.opt.uc=Math.min(maxUc(S.names.length),Math.max(1,ucCount(S.names.length)+i));save();render(false);break;
+  case 'uc':S.opt.uc=Math.min(maxUc(S.names.length),Math.max(minUc(S.names.length),ucCount(S.names.length)+i));save();render(false);break;
   case 'ucrec':S.opt.uc=null;save();render(false);break;
   case 'pack':{const k=b.dataset.k;S.opt.packs[k]=!S.opt.packs[k];save();const y=scrollY;render(false);scrollTo(0,y);break}
   case 'delpair':S.custom.splice(i,1);save();{const y=scrollY;render(false);scrollTo(0,y)}break;
