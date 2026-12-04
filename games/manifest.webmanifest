@@ -1,7 +1,7 @@
 {
   "name": "Party Games",
   "short_name": "Party Games",
-  "description": "One-phone party games: Moonlit Village and Secret Quest.",
+  "description": "One-phone party games: Moonlit Village, Secret Quest and Odd Word Out.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

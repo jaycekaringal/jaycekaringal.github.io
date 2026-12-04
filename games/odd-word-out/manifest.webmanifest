@@ -1,0 +1,24 @@
+{
+  "name": "Odd Word Out",
+  "short_name": "Odd Word Out",
+  "description": "One-phone word game: find who has a different word.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a1020",
+  "theme_color": "#1a1020",
+  "icons": [
+    {
+      "src": "../icons/odd-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "../icons/odd-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
