@@ -197,11 +197,14 @@ function startGame(names){
   const pick=fresh[Math.floor(Math.random()*fresh.length)];S.used.push(pick.id);store('ow-used',S.used);
   const sw=Math.random()<.5;S.words={civ:sw?pick.w[1]:pick.w[0],uc:sw?pick.w[0]:pick.w[1]};
   S.ucN=u;S.wN=w;const deck=[...Array(u).fill('uc'),...Array(w).fill('white')];while(deck.length<n)deck.push('civ');
-  S.R=shuffle(deck);S.alive=names.map(()=>true);S.round=0;S.fresh=[];S.history=[];
+  S.R=shuffle(deck);S.alive=names.map(()=>true);S.round=0;S.order=null;S.fresh=[];S.history=[];
   S.revealIdx=0;S.target=0;S.dealt=[];S.mode='deal';S.screen='handoff';S.confirmQuit=false;render();
 }
 function newRound(){
-  S.round++;S.order=alive();S.sel=null;S.screen='round';S.fresh=S.fresh||[];render();
+  S.round++;const a=alive();let o,tries=0;
+  do{o=shuffle(a);if(S.R[o[0]]==='white'&&o.length>1){const j=1+Math.floor(Math.random()*(o.length-1));[o[0],o[j]]=[o[j],o[0]]}}
+  while(a.length>2&&S.order&&o.join()===S.order.filter(i=>S.alive[i]).join()&&++tries<20);
+  S.order=o;S.sel=null;S.screen='round';S.fresh=S.fresh||[];render();
 }
 function table(){
   const n=S.P.length,cols=Math.ceil(n/Math.ceil(n/6));
@@ -231,7 +234,7 @@ function setupView(){
     <div class="card stack" id="plist">${rows}<button class="ghost" data-a="add" ${c>=MAXP?'disabled':''}>Add player (${c}/${MAXP})</button></div>
     <details><summary>How to play</summary><ol>
       <li>Pass the phone. Each player privately sees their word. You don't know if you're a Civilian or the Undercover.</li>
-      <li>Going down the player list, everyone gives one short clue about their word.</li>
+      <li>In the order shown (shuffled every round), everyone gives one short clue about their word.</li>
       <li>Discuss, then vote out loud. Record who goes out. Their role is revealed.</li>
       <li>If a Mr. White goes out, he gets one guess at the Civilians' word. Right guess, he wins.</li>
       <li>Up to 3 Mr. Whites. Undercover players can be set to 0 for a Mr. White–only game.</li>
