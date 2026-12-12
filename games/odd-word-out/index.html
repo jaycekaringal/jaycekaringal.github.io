@@ -198,12 +198,10 @@ function startGame(names){
   const sw=Math.random()<.5;S.words={civ:sw?pick.w[1]:pick.w[0],uc:sw?pick.w[0]:pick.w[1]};
   S.ucN=u;S.wN=w;const deck=[...Array(u).fill('uc'),...Array(w).fill('white')];while(deck.length<n)deck.push('civ');
   S.R=shuffle(deck);S.alive=names.map(()=>true);S.round=0;S.fresh=[];S.history=[];
-  S.revealIdx=0;S.target=0;S.mode='deal';S.screen='handoff';S.confirmQuit=false;render();
+  S.revealIdx=0;S.target=0;S.dealt=[];S.mode='deal';S.screen='handoff';S.confirmQuit=false;render();
 }
 function newRound(){
-  S.round++;const a=alive();let start=Math.floor(Math.random()*a.length);
-  let guard=0;while(S.R[a[start]]==='white'&&a.length>1&&guard++<a.length)start=(start+1)%a.length;
-  S.order=a.slice(start).concat(a.slice(0,start));S.sel=null;S.screen='round';S.fresh=S.fresh||[];render();
+  S.round++;S.order=alive();S.sel=null;S.screen='round';S.fresh=S.fresh||[];render();
 }
 function table(){
   const n=S.P.length,cols=Math.ceil(n/Math.ceil(n/6));
@@ -233,7 +231,7 @@ function setupView(){
     <div class="card stack" id="plist">${rows}<button class="ghost" data-a="add" ${c>=MAXP?'disabled':''}>Add player (${c}/${MAXP})</button></div>
     <details><summary>How to play</summary><ol>
       <li>Pass the phone. Each player privately sees their word. You don't know if you're a Civilian or the Undercover.</li>
-      <li>In the order shown, everyone gives one short clue about their word.</li>
+      <li>Going down the player list, everyone gives one short clue about their word.</li>
       <li>Discuss, then vote out loud. Record who goes out. Their role is revealed.</li>
       <li>If a Mr. White goes out, he gets one guess at the Civilians' word. Right guess, he wins.</li>
       <li>Up to 3 Mr. Whites. Undercover players can be set to 0 for a Mr. White–only game.</li>
@@ -256,7 +254,7 @@ function view(){
   case 'handoff':
     return `<div class="cover"><div class="stack"><p class="mute">Pass the phone to</p><h2>${nm(S.target)}</h2><p class="mute small">Keep the screen to yourself.</p><button data-a="go">I'm ${nm(S.target)}</button></div></div>`;
   case 'reveal':{
-    const last=S.mode==='peek'||S.revealIdx>=S.P.length-1;
+    const last=S.mode==='peek'||S.dealt.length>=S.P.length;
     return `${wordCard(S.target)}<div style="margin-top:16px"><button data-a="hide">${S.mode==='peek'?'Hide and go back':last?'Hide and start round 1':'Hide and pass on'}</button></div>`;}
   case 'round':
     return `${table()}<div class="card"><p class="mute small">Round ${S.round} · ${alive().length} players left</p><h2>Give your clues</h2><p class="mute small">One short clue each, in this order. Don't say your word.</p>
@@ -286,7 +284,9 @@ function view(){
     <div class="card" style="margin-top:16px"><ul class="roles">${rows}</ul><div class="stack"><button class="teal" data-a="again">New words, same players</button><button class="ghost" data-a="new">Change players</button></div></div>`;}
   }
 }
+let lastScreen=null,shownAt=0;
 function render(anim=true){
+  if(S.screen!==lastScreen){lastScreen=S.screen;shownAt=performance.now()}
   app.innerHTML=head()+view();
   app.classList.toggle('solo',['handoff','reveal','guess','guessed','peekpick'].includes(S.screen));
   if(anim){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');window.scrollTo(0,0)}
@@ -338,6 +338,7 @@ app.addEventListener('submit',e=>{e.preventDefault();
 });
 app.addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b||b.disabled)return;
+  if(['go','hide','peekme','outok'].includes(b.dataset.a)&&performance.now()-shownAt<500)return;
   const a=b.dataset.a,i=+b.dataset.i;
   if(a!=='quit')S.confirmQuit=false;
   switch(a){
@@ -352,11 +353,14 @@ app.addEventListener('click',e=>{
   case 'delpair':S.custom.splice(i,1);save();{const y=scrollY;render(false);scrollTo(0,y)}break;
   case 'start':startGame(S.names.map((v,j)=>v.trim()||`Player ${j+1}`));break;
   case 'quit':if(S.confirmQuit){S.screen='setup';S.confirmQuit=false}else S.confirmQuit=true;render(false);break;
-  case 'go':S.screen='reveal';render();break;
+  case 'go':
+    if(S.mode==='deal'){if(S.dealt.includes(S.target))break;S.dealt.push(S.target)}
+    S.screen='reveal';render();break;
   case 'hide':
     if(S.mode==='peek'){S.screen='round';render();break}
-    if(S.revealIdx>=S.P.length-1)newRound();
-    else{S.revealIdx++;S.target=S.revealIdx;S.screen='handoff';render()}
+    {const nxt=S.P.findIndex((_,k)=>!S.dealt.includes(k));
+    if(nxt<0)newRound();
+    else{S.revealIdx=nxt;S.target=nxt;S.screen='handoff';render()}}
     break;
   case 'sel':S.sel=i;render(false);break;
   case 'vote':S.outIdx=S.sel;S.alive[S.sel]=false;S.fresh=[S.sel];S.screen='out';render();break;
