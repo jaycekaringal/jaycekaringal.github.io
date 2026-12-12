@@ -39,7 +39,12 @@ header .tiny{white-space:nowrap;flex:none}
 .stack>*+*{margin-top:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px}
 input[type=text]{font:16px Manrope,sans-serif;width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:#120b17;color:var(--ink)}
-.name{display:flex;gap:8px;align-items:center}.name span{width:24px;color:var(--mute);font-weight:800;text-align:right}
+.name{display:flex;gap:8px;align-items:center;border-radius:12px}.name span{width:24px;color:var(--mute);font-weight:800;text-align:right}
+.grip{width:34px;min-height:48px;padding:0;background:transparent;color:var(--mute);flex:none;display:grid;place-items:center;touch-action:none;cursor:grab;border-radius:10px}
+.grip svg{width:12px;height:20px}
+.name.drag{position:relative;z-index:3;background:var(--panel);box-shadow:0 10px 28px #000a;cursor:grabbing}
+.name.drag .grip{color:var(--civ)}
+body.dragging{user-select:none;-webkit-user-select:none}
 .x{width:48px;min-height:48px;padding:0;background:transparent;color:var(--mute);border:1.5px solid var(--line);flex:none}
 label.tog{display:flex;gap:12px;align-items:flex-start;padding:10px 0;cursor:pointer}
 label.tog input{width:22px;height:22px;margin-top:2px;accent-color:var(--civ);flex:none}
@@ -156,16 +161,20 @@ const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return nu
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const sv=load('ow-setup')||{};
 const S={screen:'setup',tab:'players',names:sv.names||['','','','',''],
-  opt:Object.assign({uc:null,white:true,packs:Object.fromEntries(Object.keys(PACKS).map(k=>[k,true]))},sv.opt||{}),
+  opt:Object.assign({uc:null,white:1,packs:Object.fromEntries(Object.keys(PACKS).map(k=>[k,true]))},sv.opt||{}),
   custom:sv.custom||[],used:load('ow-used')||[],confirmQuit:false};
+S.opt.white=S.opt.white===true?1:S.opt.white===false?0:Math.max(0,Math.min(3,+S.opt.white||0));
 const save=()=>store('ow-setup',{names:S.names,opt:S.opt,custom:S.custom});
 const app=document.getElementById('app');
 const nm=i=>esc(S.P[i]);
 const COL={civ:'var(--civ)',uc:'var(--uc)',white:'var(--white)'};
 const LBL={civ:'Civilian',uc:'Undercover',white:'Mr. White'};
+const mrw=k=>k>1?`${k} Mr. Whites`:'Mr. White';
 
 const sugUc=n=>n<=6?1:n<=9?2:n<=14?3:4;
-const whiteOn=n=>S.opt.white?1:0;
+const MAXW=3;
+const maxWhite=n=>Math.min(MAXW,Math.floor((n-1)/2));
+const whiteOn=n=>Math.min(S.opt.white,maxWhite(n));
 const minUc=n=>whiteOn(n)?0:1;
 const maxUc=n=>Math.max(minUc(n),Math.floor((n-1)/2)-whiteOn(n));
 const ucCount=n=>Math.max(minUc(n),Math.min(S.opt.uc??sugUc(n),maxUc(n)));
@@ -186,7 +195,7 @@ function startGame(names){
   let fresh=p.filter(x=>!S.used.includes(x.id));if(!fresh.length){S.used=[];fresh=p}
   const pick=fresh[Math.floor(Math.random()*fresh.length)];S.used.push(pick.id);store('ow-used',S.used);
   const sw=Math.random()<.5;S.words={civ:sw?pick.w[1]:pick.w[0],uc:sw?pick.w[0]:pick.w[1]};
-  S.ucN=u;const deck=[...Array(u).fill('uc'),...Array(w).fill('white')];while(deck.length<n)deck.push('civ');
+  S.ucN=u;S.wN=w;const deck=[...Array(u).fill('uc'),...Array(w).fill('white')];while(deck.length<n)deck.push('civ');
   S.R=shuffle(deck);S.alive=names.map(()=>true);S.round=0;S.fresh=[];S.history=[];
   S.revealIdx=0;S.target=0;S.mode='deal';S.screen='handoff';S.confirmQuit=false;render();
 }
@@ -207,30 +216,33 @@ function head(){
 }
 function wordCard(i){
   if(S.R[i]==='white')return `<div class="word white"><div class="lbl">${nm(i)}, you are</div><div class="w">Mr. White</div><p>You have no word. Listen to the others, blend in with a vague clue, and try to work out their word. If you're voted out, you get one guess.</p></div>`;
-  return `<div class="word"><div class="lbl">${nm(i)}, your secret word is</div><div class="w">${esc(S.words[S.R[i]])}</div><p>${S.ucN?'Describe it without saying it. Someone has a slightly different word, and it could be you.':'Describe it without saying it. Mr. White is hiding among you with no word.'}</p></div>`;
+  return `<div class="word"><div class="lbl">${nm(i)}, your secret word is</div><div class="w">${esc(S.words[S.R[i]])}</div><p>${S.ucN?'Describe it without saying it. Someone has a slightly different word, and it could be you.':`Describe it without saying it. ${S.wN>1?`${S.wN} Mr. Whites are`:'Mr. White is'} hiding among you with no word.`}</p></div>`;
 }
 function setupView(){
   const c=S.names.length,u=ucCount(c),w=whiteOn(c),rec=sugUc(c),tab=S.tab;
   const packsOn=Object.keys(PACKS).filter(k=>S.opt.packs[k]);
   const total=pool().length;
-  const tabs=`<div class="tabs" role="tablist"><button role="tab" class="${tab==='players'?'on':''}" data-a="tab" data-t="players" aria-selected="${tab==='players'}">Players <span>${c}</span></button><button role="tab" class="${tab==='options'?'on':''}" data-a="tab" data-t="options" aria-selected="${tab==='options'}">Game options <span>${u} undercover${w?' · Mr. White':''} · ${total} pairs</span></button></div>`;
+  const tabs=`<div class="tabs" role="tablist"><button role="tab" class="${tab==='players'?'on':''}" data-a="tab" data-t="players" aria-selected="${tab==='players'}">Players <span>${c}</span></button><button role="tab" class="${tab==='options'?'on':''}" data-a="tab" data-t="options" aria-selected="${tab==='options'}">Game options <span>${u} undercover${w?` · ${mrw(w)}`:''} · ${total} pairs</span></button></div>`;
   let body;
   if(tab==='players'){
-    const rows=S.names.map((v,i)=>`<div class="name"><span>${i+1}</span><input type="text" id="n${i}" data-i="${i}" value="${esc(v)}" placeholder="Player ${i+1}" maxlength="16" autocomplete="off"><button class="x" data-a="del" data-i="${i}" aria-label="Remove" ${c<=3?'disabled':''}>✕</button></div>`).join('');
-    body=`<p class="mute">One phone, passed around. ${u===0?'Everyone gets the same secret word, except Mr. White, who gets none.':`Everyone gets a secret word, but ${u>1?`${u} players get`:'one player gets'} a slightly different one${w?', and Mr. White gets none':''}.`}</p>
-    <div class="card stack">${rows}<button class="ghost" data-a="add" ${c>=20?'disabled':''}>Add player (${c}/20)</button></div>
+    const grip=`<svg viewBox="0 0 12 20" fill="currentColor"><circle cx="3" cy="3" r="1.8"/><circle cx="9" cy="3" r="1.8"/><circle cx="3" cy="10" r="1.8"/><circle cx="9" cy="10" r="1.8"/><circle cx="3" cy="17" r="1.8"/><circle cx="9" cy="17" r="1.8"/></svg>`;
+    const rows=S.names.map((v,i)=>`<div class="name" data-row="${i}"><button type="button" class="grip" data-g="${i}" aria-label="Move ${esc(v||`Player ${i+1}`)}. Drag, or use the arrow keys">${grip}</button><span>${i+1}</span><input type="text" id="n${i}" data-i="${i}" value="${esc(v)}" placeholder="Player ${i+1}" maxlength="16" autocomplete="off"><button class="x" data-a="del" data-i="${i}" aria-label="Remove" ${c<=3?'disabled':''}>✕</button></div>`).join('');
+    body=`<p class="mute">One phone, passed around. ${u===0?`Everyone gets the same secret word, except ${w>1?`${w} Mr. Whites, who get`:'Mr. White, who gets'} none.`:`Everyone gets a secret word, but ${u>1?`${u} players get`:'one player gets'} a slightly different one${w?`, and ${w>1?`${w} Mr. Whites get`:'Mr. White gets'} none`:''}.`}</p>
+    <p class="mute small" style="margin:-4px 0 10px">Drag ⋮⋮ to put players in seating order. Clues go around in this order.</p>
+    <div class="card stack" id="plist">${rows}<button class="ghost" data-a="add" ${c>=20?'disabled':''}>Add player (${c}/20)</button></div>
     <details><summary>How to play</summary><ol>
       <li>Pass the phone. Each player privately sees their word. You don't know if you're a Civilian or the Undercover.</li>
       <li>In the order shown, everyone gives one short clue about their word.</li>
       <li>Discuss, then vote out loud. Record who goes out. Their role is revealed.</li>
-      <li>If Mr. White goes out, he gets one guess at the Civilians' word. Right guess, he wins.</li>
-      <li>Undercover players can be set to 0 for a Mr. White–only game.</li>
+      <li>If a Mr. White goes out, he gets one guess at the Civilians' word. Right guess, he wins.</li>
+      <li>Up to 3 Mr. Whites. Undercover players can be set to 0 for a Mr. White–only game.</li>
       <li>Civilians win when every Undercover and Mr. White is out. The infiltrators win if they last until only one Civilian is left.</li></ol></details>`;
   }else{
     const packs=Object.entries(PACKS).map(([k,p])=>`<button class="pack ${S.opt.packs[k]?'on':''}" data-a="pack" data-k="${k}" aria-pressed="${!!S.opt.packs[k]}">${p.name}<span>${p.list.length} pairs</span></button>`).join('');
     const mine=S.custom.map((x,i)=>`<div class="pair">${esc(x[0])} <i>vs</i> ${esc(x[1])}<button class="x" data-a="delpair" data-i="${i}" aria-label="Remove pair">✕</button></div>`).join('');
     body=`<div class="card"><b>Undercover players</b><div class="step"><button class="ghost" data-a="uc" data-i="-1" aria-label="Fewer" ${u<=minUc(c)?'disabled':''}>−</button><b>${u}</b><button class="ghost" data-a="uc" data-i="1" aria-label="More" ${u>=maxUc(c)?'disabled':''}>+</button>${u!==Math.min(rec,maxUc(c))?`<button class="ghost tiny" data-a="ucrec">Reset</button>`:''}</div><p class="mute small" style="margin:0">Suggested: ${Math.min(rec,maxUc(c))} for ${c} players.${w?' Set to 0 for a Mr. White–only game: everyone else shares the same word.':''}</p>
-    <label class="tog"><input type="checkbox" data-o="white" ${S.opt.white?'checked':''}><span><b>Mr. White</b><br><span class="mute small">Gets no word at all and wins by guessing the Civilians' word.</span></span></label></div>
+    </div>
+    <div class="card" style="margin-top:14px"><b>Mr. White</b><div class="step"><button class="ghost" data-a="mw" data-i="-1" aria-label="Fewer Mr. Whites" ${w<=0?'disabled':''}>−</button><b>${w}</b><button class="ghost" data-a="mw" data-i="1" aria-label="More Mr. Whites" ${w>=maxWhite(c)?'disabled':''}>+</button></div><p class="mute small" style="margin:0">Gets no word at all and wins by guessing the Civilians' word. Up to ${maxWhite(c)} with ${c} players${maxWhite(c)<MAXW?` (max ${MAXW} with ${2*MAXW+1}+ players)`:''}.</p></div>
     <div class="card" style="margin-top:14px"><b>Word packs</b><div class="packs">${packs}</div><p class="mute small" style="margin:6px 0 0">${total} pairs in play. A pair won't repeat until all of them have been used.</p></div>
     <div class="card" style="margin-top:14px"><b>Your own pairs</b><p class="mute small" style="margin:2px 0 0">Two words that are close but not the same, like Adobo and Sinigang.</p>${mine}
     <form class="addpair" id="addpair"><input type="text" id="pa" placeholder="Word" maxlength="24" autocomplete="off"><input type="text" id="pb" placeholder="Similar word" maxlength="24" autocomplete="off"><button class="ghost" type="submit">Add pair</button></form></div>`;
@@ -265,8 +277,8 @@ function view(){
     <div class="stack" style="margin-top:16px">${ok?`<button data-a="whitewin">See who won</button><button class="ghost" data-a="judge" data-v="0">Actually, that doesn't count</button>`:`<button data-a="guessno">Continue</button><button class="ghost" data-a="judge" data-v="1">Close enough, count it</button>`}</div>`;}
   case 'end':{const W=S.winner;
     const solo=W==='inf'&&!S.ucN;
-    const title=W==='civ'?'Civilians win':W==='white'||solo?'Mr. White wins':'The infiltrators win';
-    const msg=W==='civ'?'Every infiltrator was caught.':W==='white'?'He guessed the word with no word of his own.':solo?'He lasted until only one Civilian was left.':'They lasted until only one Civilian was left.';
+    const title=W==='civ'?'Civilians win':W==='white'?'Mr. White wins':solo?(S.wN>1?'The Mr. Whites win':'Mr. White wins'):'The infiltrators win';
+    const msg=W==='civ'?'Every infiltrator was caught.':W==='white'?'He guessed the word with no word of his own.':solo?(S.wN>1?'They lasted until only one Civilian was left.':'He lasted until only one Civilian was left.'):'They lasted until only one Civilian was left.';
     const cls=W==='civ'?'civ':W==='white'||solo?'white':'uc';
     const rows=S.P.map((p,i)=>`<li><span style="${S.alive[i]?'':'text-decoration:line-through;color:var(--mute)'}">${esc(p)}</span><span class="tag" style="color:${COL[S.R[i]]}">${LBL[S.R[i]]}</span></li>`).join('');
     return `<div class="verdict ${cls}"><h2>${title}</h2><p style="margin:0">${msg}</p><div class="reveal2" ${S.ucN?'':'style="grid-template-columns:1fr"'}><div><span class="small">Civilians</span><b>${esc(S.words.civ)}</b></div>${S.ucN?`<div><span class="small">Undercover</span><b>${esc(S.words.uc)}</b></div>`:''}</div></div>
@@ -292,7 +304,31 @@ function checkWin(){
 function next(){S.fresh=[];const w=checkWin();if(w)endGame(w);else newRound()}
 
 app.addEventListener('input',e=>{const i=e.target.dataset.i;if(i!==undefined&&e.target.tagName==='INPUT'){S.names[+i]=e.target.value;save()}});
-app.addEventListener('change',e=>{if(e.target.dataset.o==='white'){S.opt.white=e.target.checked;save();const y=scrollY;render(false);scrollTo(0,y)}});
+/* Drag to reorder players (touch + mouse), arrow keys on the handle */
+let drag=null;
+const syncNums=()=>document.querySelectorAll('#plist .name').forEach((r,k)=>{r.querySelector('span').textContent=k+1});
+app.addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if(!g||S.screen!=='setup')return;
+  e.preventDefault();document.activeElement?.blur();
+  const row=g.closest('.name');drag={row,g,y0:e.clientY,id:e.pointerId};
+  try{g.setPointerCapture(e.pointerId)}catch(_){}row.classList.add('drag');document.body.classList.add('dragging');
+  navigator.vibrate?.(10)});
+addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;e.preventDefault();
+  const {row}=drag;let dy=e.clientY-drag.y0;
+  const prev=row.previousElementSibling?.classList.contains('name')?row.previousElementSibling:null;
+  const nxt=row.nextElementSibling?.classList.contains('name')?row.nextElementSibling:null;
+  const before=row.getBoundingClientRect().top-(parseFloat(row.style.transform?.slice(11))||0);
+  let moved=false;
+  if(nxt&&dy>nxt.offsetHeight/2){nxt.after(row);moved=true}
+  else if(prev&&dy<-prev.offsetHeight/2){prev.before(row);moved=true}
+  if(moved){row.style.transform='';const after=row.getBoundingClientRect().top;drag.y0+=after-before;dy=e.clientY-drag.y0;syncNums();navigator.vibrate?.(5)}
+  row.style.transform=`translateY(${dy}px)`},{passive:false});
+const endDrag=e=>{if(!drag||e.pointerId!==drag.id)return;
+  const order=[...document.querySelectorAll('#plist .name')].map(r=>S.names[+r.dataset.row]);
+  drag=null;document.body.classList.remove('dragging');S.names=order;save();const y=scrollY;render(false);scrollTo(0,y)};
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+app.addEventListener('keydown',e=>{const g=e.target.closest('.grip');if(!g)return;
+  const i=+g.dataset.g,j=e.key==='ArrowUp'?i-1:e.key==='ArrowDown'?i+1:-1;if(j<0||j>=S.names.length)return;
+  e.preventDefault();[S.names[i],S.names[j]]=[S.names[j],S.names[i]];save();render(false);document.querySelector(`.grip[data-g="${j}"]`)?.focus()});
 app.addEventListener('submit',e=>{e.preventDefault();
   if(e.target.id==='addpair'){const a=document.getElementById('pa').value.trim(),b=document.getElementById('pb').value.trim();
     if(!a||!b||norm(a)===norm(b))return;S.custom.push([a,b]);save();const y=scrollY;render(false);scrollTo(0,y);document.getElementById('pa')?.focus()}
@@ -309,6 +345,8 @@ app.addEventListener('click',e=>{
   case 'del':S.names.splice(i,1);save();render(false);break;
   case 'uc':S.opt.uc=Math.min(maxUc(S.names.length),Math.max(minUc(S.names.length),ucCount(S.names.length)+i));save();render(false);break;
   case 'ucrec':S.opt.uc=null;save();render(false);break;
+  case 'mw':{const c=S.names.length;S.opt.white=Math.max(0,Math.min(maxWhite(c),whiteOn(c)+i));
+    if(S.opt.uc!=null)S.opt.uc=Math.min(maxUc(c),Math.max(minUc(c),S.opt.uc));save();render(false);break}
   case 'pack':{const k=b.dataset.k;S.opt.packs[k]=!S.opt.packs[k];save();const y=scrollY;render(false);scrollTo(0,y);break}
   case 'delpair':S.custom.splice(i,1);save();{const y=scrollY;render(false);scrollTo(0,y)}break;
   case 'start':startGame(S.names.map((v,j)=>v.trim()||`Player ${j+1}`));break;
