@@ -171,7 +171,8 @@ const COL={civ:'var(--civ)',uc:'var(--uc)',white:'var(--white)'};
 const LBL={civ:'Civilian',uc:'Undercover',white:'Mr. White'};
 const mrw=k=>k>1?`${k} Mr. Whites`:'Mr. White';
 
-const sugUc=n=>n<=6?1:n<=9?2:n<=14?3:4;
+const MAXP=30;
+const sugUc=n=>n<=6?1:n<=9?2:n<=14?3:n<=20?4:5;
 const MAXW=3;
 const maxWhite=n=>Math.min(MAXW,Math.floor((n-1)/2));
 const whiteOn=n=>Math.min(S.opt.white,maxWhite(n));
@@ -201,7 +202,7 @@ function startGame(names){
 }
 function newRound(){
   S.round++;const a=alive();let start=Math.floor(Math.random()*a.length);
-  let guard=0;while(S.R[a[start]]==='white'&&a.length>1&&guard++<20)start=(start+1)%a.length;
+  let guard=0;while(S.R[a[start]]==='white'&&a.length>1&&guard++<a.length)start=(start+1)%a.length;
   S.order=a.slice(start).concat(a.slice(0,start));S.sel=null;S.screen='round';S.fresh=S.fresh||[];render();
 }
 function table(){
@@ -229,7 +230,7 @@ function setupView(){
     const rows=S.names.map((v,i)=>`<div class="name" data-row="${i}"><button type="button" class="grip" data-g="${i}" aria-label="Move ${esc(v||`Player ${i+1}`)}. Drag, or use the arrow keys">${grip}</button><span>${i+1}</span><input type="text" id="n${i}" data-i="${i}" value="${esc(v)}" placeholder="Player ${i+1}" maxlength="16" autocomplete="off"><button class="x" data-a="del" data-i="${i}" aria-label="Remove" ${c<=3?'disabled':''}>✕</button></div>`).join('');
     body=`<p class="mute">One phone, passed around. ${u===0?`Everyone gets the same secret word, except ${w>1?`${w} Mr. Whites, who get`:'Mr. White, who gets'} none.`:`Everyone gets a secret word, but ${u>1?`${u} players get`:'one player gets'} a slightly different one${w?`, and ${w>1?`${w} Mr. Whites get`:'Mr. White gets'} none`:''}.`}</p>
     <p class="mute small" style="margin:-4px 0 10px">Drag ⋮⋮ to put players in seating order. Clues go around in this order.</p>
-    <div class="card stack" id="plist">${rows}<button class="ghost" data-a="add" ${c>=20?'disabled':''}>Add player (${c}/20)</button></div>
+    <div class="card stack" id="plist">${rows}<button class="ghost" data-a="add" ${c>=MAXP?'disabled':''}>Add player (${c}/${MAXP})</button></div>
     <details><summary>How to play</summary><ol>
       <li>Pass the phone. Each player privately sees their word. You don't know if you're a Civilian or the Undercover.</li>
       <li>In the order shown, everyone gives one short clue about their word.</li>
